@@ -1,0 +1,13 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_RADIANT_upscale",
+    "type": "GLOBAL",
+    "library_path": "./libradiant_layer.so",
+    "api_version": "1.4.0",
+    "implementation_version": "1",
+    "description": "Per-game FSR 1 for NVIDIA App Linux",
+    "enable_environment": {"NVLINUX_FSR": "1"},
+    "disable_environment": {"RADIANT_DISABLE": "1"}
+  }
+}

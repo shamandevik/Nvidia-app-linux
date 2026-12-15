@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+base=$(dirname "$(readlink -f "$0")")
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+file="$dir/nv-linux.desktop"
+if [ -L "$file" ] || { [ -e "$file" ] && ! grep -Fxq 'X-NV-Linux-Launcher=true' "$file"; }; then
+  echo "Ярлык с таким именем уже существует" >&2
+  exit 1
+fi
+if [ "${1:-}" = remove ]; then
+  rm -f "$file"
+else
+  mkdir -p "$dir"
+  python3 -I - "$base" "$file" <<'PY'
+import os,sys,tempfile
+from pathlib import Path
+base,file=sys.argv[1:]
+if '\n' in base or '\r' in base:
+    sys.exit('Недопустимый путь установки')
+icon=base.replace(chr(92),chr(92)*2)
+cmd=''.join((chr(92) if c in '"$`'+chr(92) else '')+c for c in base)
+cmd=cmd.replace(chr(92),chr(92)*2).replace('%','%%')
+entry=f"""[Desktop Entry]
+Type=Application
+Name=NVIDIA App Linux
+Comment=Неофициальная панель управления графикой NVIDIA и экранами KDE
+Exec="{cmd}/start"
+Icon={icon}/assets/icon.png
+Terminal=false
+StartupWMClass=nv-linux
+Categories=Settings;HardwareSettings;
+Keywords=GPU;NVIDIA;PhysX;GeForce;PRIME;Дисплей;Видеокарта;
+X-NV-Linux-Launcher=true
+"""
+with tempfile.TemporaryDirectory(dir=Path(file).parent) as tmp:
+    stage=Path(tmp)/'nv-linux.desktop'
+    stage.write_text(entry, encoding='utf-8')
+    stage.chmod(0o644)
+    os.replace(stage,file)
+PY
+fi
+if command -v update-desktop-database >/dev/null; then update-desktop-database "$dir" || :; fi

@@ -1,0 +1,9 @@
+#!/bin/sh
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+for runtime in electron44 electron43 electron electron42 electron41 electron40; do
+  if command -v "$runtime" >/dev/null; then
+    exec "$runtime" --class=nv-linux "$PWD"
+  fi
+done
+echo "Установите Electron для Linux." >&2
+exit 1

@@ -1,0 +1,24 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 0f0ad10..8d2f015 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [workspace]
+ resolver = "2"
+-members = ["crates/radiant-layer", "crates/radiant-daemon", "crates/radiant-cli", "crates/radiant-gui"]
++members = ["crates/radiant-layer"]
+ 
+ [workspace.package]
+ version = "0.0.1"
+diff --git a/crates/radiant-layer/src/config.rs b/crates/radiant-layer/src/config.rs
+index 74fe833..cbc5199 100644
+--- a/crates/radiant-layer/src/config.rs
++++ b/crates/radiant-layer/src/config.rs
+@@ -160,6 +160,7 @@ fn pull() -> Option<Profile> {
+ /// Resolved once per process. Absent means no daemon, no match, or an error —
+ /// all of which mean the same thing to the layer.
+ pub fn profile() -> Option<&'static Profile> {
++    if std::env::var_os("NVLINUX_FSR").is_some() { return None; }
+     static PROFILE: OnceLock<Option<Profile>> = OnceLock::new();
+     PROFILE.get_or_init(pull).as_ref()
+ }

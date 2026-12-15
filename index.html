@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: https://cdn1.epicgames.com; font-src 'self'">
+<title>NVIDIA App Linux</title><link rel="stylesheet" href="style.css">
+</head><body>
+<div id="title"><img src="assets/logo.svg" alt="NVIDIA"><span>App</span><small>Linux</small><div class="grow"></div>
+<button data-act="min" title="Свернуть">─</button><button data-act="max" title="Развернуть или восстановить">□</button><button data-act="close" title="Закрыть">✕</button></div>
+<nav id="nav"></nav>
+<header><h1 id="heading">Главная</h1><div class="grow"></div><div id="actions"></div></header>
+<main id="main"><div class="loading">Чтение параметров NVIDIA…</div></main>
+<dialog id="gameModal"></dialog><dialog id="driverModal"></dialog><dialog id="customModal" aria-label="Своё разрешение"></dialog><dialog id="modal"></dialog><div id="toast" role="status"></div>
+<script src="icons.js"></script><script src="resolution.js"></script><script src="languages.js"></script><script src="features.js"></script><script src="ui.js"></script></body></html>

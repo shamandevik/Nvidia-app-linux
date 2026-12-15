@@ -1,0 +1,1 @@
+{"name":"nv-linux","productName":"NVIDIA App Linux","version":"1.4.0","main":"main.js","private":true,"scripts":{"start":"./start","test":"python3 -B tests.py"}}

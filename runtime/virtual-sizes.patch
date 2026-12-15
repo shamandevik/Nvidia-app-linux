@@ -1,0 +1,50 @@
+--- a/hw/xwayland/xwayland-output.c
++++ b/hw/xwayland/xwayland-output.c
+@@ -355,7 +355,7 @@
+     RRModePtr *rr_modes;
+     int i;
+ 
+-    rr_modes = xallocarray(ARRAY_SIZE(xwl_output_fake_modes) + 1, sizeof(RRModePtr));
++    rr_modes = xallocarray(ARRAY_SIZE(xwl_output_fake_modes) + 1 + 32, sizeof(RRModePtr));
+     if (!rr_modes)
+         FatalError("Failed to allocate memory for list of RR modes");
+ 
+@@ -388,6 +388,28 @@
+             (*count)++;
+     }
+ 
++
++    /* Extra, virtual sizes for this private server only. No hardware modesets. */
++    const char *sizes = xwl_screen_has_viewport_support(xwl_screen) ? getenv("NVLINUX_VIRTUAL_SIZES") : NULL;
++    for (int n = 0; sizes && *sizes && n < 32; ++n) {
++        int w = 0, h = 0, end = 0;
++        if (sscanf(sizes, "%4dx%4d%n", &w, &h, &end) != 2 || !end ||
++            (sizes[end] && sizes[end] != ','))
++            break;
++        sizes += end;
++        if (*sizes == ',')
++            sizes++;
++        if (w < 320 || w > 8192 || h < 200 || h > 8192)
++            continue;
++        for (i = 0; i < *count; i++)
++            if (rr_modes[i]->mode.width == w && rr_modes[i]->mode.height == h)
++                break;
++        if (i != *count)
++            continue;
++        rr_modes[*count] = xwayland_cvt(w, h, xwl_output->refresh / 1000.0, 0, 0);
++        if (rr_modes[*count])
++            (*count)++;
++    }
+     return rr_modes;
+ }
+ 
+@@ -933,6 +955,9 @@
+         goto err;
+     }
+     RRCrtcSetRotations (xwl_output->randr_crtc, ALL_ROTATIONS);
++    /* Viewporter also scales down buffers larger than the logical desktop. */
++    if (getenv("NVLINUX_VIRTUAL_SIZES") && xwl_screen_has_viewport_support(xwl_screen))
++        RRCrtcSetTransformSupport(xwl_output->randr_crtc, TRUE);
+ 
+     /* Allocate MAX_OUTPUT_NAME data for the output name, all filled with zeros */
+     xwl_output->randr_output = RROutputCreate(xwl_screen->screen, name,
