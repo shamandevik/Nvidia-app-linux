@@ -329,3 +329,13 @@ img+.gameLogo{display:none!important}
 .onlineArt{display:inline-flex;align-items:center;gap:14px;color:#cecece;font-size:13px;margin-right:12px}
 .onlineArt input{flex:none}
 @media(max-width:850px){.onlineArt{font-size:12px;gap:7px;margin:0}}
+.figure{max-width:100px;border:1px solid #494949;background:#141414;color:#fafafa;font:inherit;border-radius:4px;padding:8px 6px}
+.figure:focus{outline:1px solid var(--green)}
+.figure:invalid{border-color:#ed6464}
+.recorder .row>div:last-child{flex-wrap:wrap;justify-content:flex-end}
+.recorder #recTiming{min-width:76px}
+.gameProfile .footer small,.columns .row>div{overflow-wrap:anywhere;min-width:0}
+.gameProfile .footer button{flex-shrink:0}
+@media(max-width:1120px){.recorder .columns{grid-template-columns:1fr}}
+.recorder .row:has(#recTiming)>div:last-child,.recorder .row:has(#recW)>div:last-child{flex-wrap:nowrap;gap:8px;flex-shrink:0}
+.recorder .row:has(#recW) .figure{max-width:90px}

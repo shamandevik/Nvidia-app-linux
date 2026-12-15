@@ -179,7 +179,7 @@ class Tests(unittest.TestCase):
             up=dict(filter=mode,width=1366,height=768,percent=77,sharp=60)
             with patch('os.execvpe') as run,patch.dict(os.environ,{},clear=True):
                 gpu.execute(['game','flag'],dict(upscale=up,fps=60))
-                run.assert_called_once_with('game',['game','flag'],{'DXVK_FRAME_RATE':'60'})
+                run.assert_called_once_with('game',['game','flag'],{'DXVK_FRAME_RATE':'60','VKD3D_FRAME_RATE':'60'})
             with patch.object(gpu,'library',return_value=[dict(id='100')]):
                 with self.assertRaises(ValueError):gpu.game_save(dict(id='100',values={'upscale':up}))
 

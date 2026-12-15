@@ -153,7 +153,27 @@ def authorize(targets):
     if subprocess.run(cmd).returncode:
         raise RuntimeError('Установка пакетов отменена или pacman вернул ошибку.')
 
-def packages(cards,targets,check):
+def driver_variant(selected,choice,available,kernel):
+    if choice=='auto':return selected
+    if selected[0]!='nvidia-580xx-open-dkms':
+        raise ValueError('Этот PCI ID не подтверждён для выбранной ветки. Сохраните автоматический выбор.')
+    module='nvidia-open-dkms' if choice=='open' else 'nvidia-610xx-dkms'
+    if module in available:
+        prefix='nvidia' if choice=='open' else 'nvidia-610xx'
+        return [module,prefix+'-utils',prefix+'-settings']
+    if choice=='610' and 'nvidia-dkms' in available and not ('nvidia' in available and kernel=='linux'):
+        return ['nvidia-dkms','nvidia-utils','nvidia-settings']
+    if kernel!='linux':raise ValueError('Для этого ядра нужен пакет DKMS')
+    return ['nvidia-open' if choice=='open' else 'nvidia','nvidia-utils','nvidia-settings']
+
+def check_versions(plan,selected,choice):
+    if not selected:return
+    versions={plan[p].split(':')[-1].split('-')[0] for p in (selected[0],selected[1],'lib32-'+selected[1]) if p in plan}
+    if len(versions)!=1:raise ValueError('Версии модуля и библиотек NVIDIA различаются')
+    if choice=='610' and not next(iter(versions)).startswith('610.'):
+        raise ValueError('Репозиторий не предлагает ветку 610 для этого пакета')
+
+def packages(cards,targets,check,choice='auto'):
     version=text('/sys/module/nvidia/version')
     need_electron=not any(shutil.which(exe) for exe in ELECTRON)
     if not Path(PAC).is_file():
@@ -170,7 +190,8 @@ def packages(cards,targets,check):
         if not electron:raise ValueError('В репозиториях не найден Electron.')
         wanted.append(electron)
     if selected:
-        extra=['dkms',*headers(platform.release(),installed)]
+        selected=driver_variant(selected,choice,available,text(Path('/usr/lib/modules')/platform.release()/'pkgbase'))
+        extra=['dkms',*headers(platform.release(),installed)] if selected[0].endswith('-dkms') else []
         if '390xx' not in selected[0] and 'nvidia-prime' in available and any(c[1] in ('8086','1002') for c in cards):extra.append('nvidia-prime')
         if 'lib32-'+selected[1] in available:extra.append('lib32-'+selected[1])
         wanted.extend(selected+[pkg for pkg in extra if pkg not in installed])
@@ -178,6 +199,7 @@ def packages(cards,targets,check):
     if missing:
         raise ValueError('В репозиториях отсутствуют пакеты ' + ', '.join(sorted(missing)))
     plan=plan_for(wanted,installed)
+    check_versions(plan,selected,choice)
     summary='Пакеты для установки и их зависимости\n'+'\n'.join(f'{k}  {v}' for k,v in sorted(plan.items()))
     print(summary)
     if check:return False
@@ -190,7 +212,7 @@ def packages(cards,targets,check):
     if selected:
         try:built=read_command(['modinfo','-k',platform.release(),'-F','version','nvidia'])
         except (RuntimeError,OSError,subprocess.TimeoutExpired):built=''
-        if not built.startswith(selected[0].split('-')[1][:-2]+'.'):
+        if not built or built!=plan[selected[0]].split(':')[-1].split('-')[0]:
             raise RuntimeError('Пакеты установлены, но модуль для текущего ядра не подтверждён. Проверьте dkms status.')
         print('Модуль NVIDIA '+built+' собран для текущего ядра.')
         return True
@@ -228,9 +250,9 @@ def install_app(root=ROOT,app=APP,shortcut=SHORTCUT):
             for item in root.iterdir():
                 if item.name in ('assets','runtime'):
                     shutil.copytree(item,stage/item.name)
-                elif item.name in ('menu','start','install.sh','README.md','README.ru.md','index.html','package.json','gpu-ids.json') or item.suffix in ('.js','.py','.css'):
+                elif item.name in ('menu','start','install.sh','README.md','README.ru.md','index.html','panel.html','package.json','gpu-ids.json','engines.json') or item.suffix in ('.js','.py','.css'):
                     shutil.copy2(item,stage/item.name)
-            for name in ('start','menu','install.sh','gpu.py','runtime/Xwayland'):
+            for name in ('start','menu','install.sh','gpu.py','runtime/Xwayland','runtime/monitor'):
                 (stage/name).chmod(0o755)
             (stage/MARK).write_text('nv-linux\n')
             old=Path(tmp)/'old'
@@ -261,6 +283,7 @@ def main():
     parser=argparse.ArgumentParser(description='Установка NVIDIA App Linux и подбор драйвера по PCI ID')
     parser.add_argument('--check',action='store_true',help='показать план без установки')
     parser.add_argument('--app-only',action='store_true',help='установить приложение и ярлык без изменения системных пакетов')
+    parser.add_argument('--driver',choices=['auto','open','610'],default='auto',help='только для новой установки на совместимую карту')
     args=parser.parse_args()
     if os.geteuid()==0 and not args.check:raise ValueError('Запустите установщик от обычного пользователя без sudo.')
     if sys.version_info<(3,10) or platform.machine()!='x86_64':raise ValueError('Требуются Linux x86-64 и Python 3.10+')
@@ -274,7 +297,7 @@ def main():
     reboot=False
     warning=''
     if not args.app_only:
-        try:reboot=packages(cards,targets,args.check)
+        try:reboot=packages(cards,targets,args.check,args.driver)
         except (ValueError,RuntimeError,subprocess.SubprocessError,OSError) as exc:
             warning=str(exc)
     if args.check:

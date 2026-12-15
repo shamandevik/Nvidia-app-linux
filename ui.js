@@ -46,6 +46,7 @@ function render(){
   if(page==='graphics'&&tab==='global')sharpen()
   if($('#filter'))updateScaling($('#filter'))
   draw()
+  updateClock()
   schedule()
 }
 async function refresh(){
@@ -102,14 +103,15 @@ function draw(){
 }
 function schedule(){
   clearTimeout(pollTimer)
-  if(document.hidden||!(page==='home'||page==='system'&&tab==='performance')||!d.gpu.name)return
+  if(document.hidden||!(page==='home'||page==='system'&&tab==='performance')||!d.gpu.name){invoke('stopMonitor').catch(()=>{});return}
   const sec=Number(pref('interval')??2)
   if(sec)pollTimer=setTimeout(tick,sec*1000)
+  else invoke('stopMonitor').catch(()=>{})
 }
 async function tick(){
   if(!reading){
     reading=true
-    try{d.gpu=await invoke('metrics');sample(d.gpu);draw()}
+    try{d.gpu={...d.gpu,...await invoke('metrics')};sample(d.gpu);draw()}
     catch(e){say('Не удалось обновить показания NVIDIA',true)}
     finally{reading=false}
   }
@@ -161,6 +163,8 @@ function display(){
     <label>Подключение<strong>${esc(o.name)} ${o.vendor?' · '+esc(o.vendor):''}</strong></label>
     </div>
     <div class="orient">Ориентация<div>${Object.entries({none:'Альбомная',left:'Влево',right:'Вправо',inverted:'Перевёрнутая'}).map(([v,t])=>`<label><input type="radio" name="rot" value="${v}" ${rotations[o.rotation]===v?'checked':''}><span><i class="${v}"></i>${t}</span></label>`).join('')}</div></div>
+    ${row('Adaptive Sync · VRR',o.vrrpolicy?select('vrrpolicy',{automatic:'Автоматический',always:tr('Всегда','Always','Siempre','Завжди'),never:tr('Никогда','Never','Nunca','Ніколи')},o.vrrpolicy):'Недоступно',
+         tr('KDE · Требуется совместимый дисплей.','KDE · Requires a compatible display.'))}
     ${o.brightness!=null?row('Яркость',slider('brightness',Math.round(o.brightness*100),10)):''}
     </div>
     <div class="footer"><small>Без подтверждения экран вернётся к прежним настройкам через 15 секунд.</small>${btn('applyDisplay','Применить','primary','id="applyDisplay" disabled')}</div>`
@@ -178,6 +182,7 @@ function displaySettings(){
   const o=d.displays[monitor]
   const now={mode:o.currentModeId,scale:o.scale,rotation:rotations[o.rotation],brightness:Math.round(o.brightness*100)}
   const next={mode:$('#rate').value,scale:+$('#scale').value,rotation:$('input[name=rot]:checked')?.value||now.rotation}
+  if($('#vrrpolicy')){now.vrrpolicy=o.vrrpolicy;next.vrrpolicy=$('#vrrpolicy').value}
   if($('#brightness'))next.brightness=+$('#brightness').value
   return {name:o.name,settings:Object.fromEntries(Object.entries(next).filter(([k,v])=>v!==now[k]))}
 }
@@ -205,13 +210,13 @@ function performanceTab(){
    title('Управление питанием')+`<div class="panel">
    ${row('Режим PowerMizer',d.power!==''?select('power',powers,d.power)+btn('power','Применить','secondary','disabled'):'Недоступно','Параметр драйвера NVIDIA для текущего сеанса')}
    ${row('Профиль питания Linux',d.powerList.length?select('systemPower',Object.fromEntries(d.powerList.map(k=>[k,systems[k]])),d.systemPower)+btn('systemPower','Применить','secondary','disabled'):'Недоступно','Влияет на энергопотребление всей системы')}
-   </div>${info('Графики строятся по последним 60 замерам. Частоту опроса можно изменить в настройках приложения.')}`
+   </div>${tuneBox()}${info('Графики строятся по последним 60 замерам. Частоту опроса можно изменить в настройках приложения.')}`
 }
 const details=items=>`<div class="panel">${items.filter(([,v])=>v).map(([k,v])=>row(k,esc(v))).join('')}</div>`
 function rig(){
   const g=d.gpu
   return title('Информация о системе',btn('copyRig',icon('copy',16)+' Скопировать','link'))+`<div class="columns"><div>
-    ${title('Видеокарта NVIDIA')+details([['Модель',g.name],['Драйвер',g.driver],['Выделенная видеопамять',g.total&&g.total+' МБ'],['Ядра CUDA',d.cores],['Вычислительная возможность CUDA',g.cuda],['Макс. частота ГП',g.maxClock&&g.maxClock+' МГц'],['Шина',g.gen&&'PCIe '+g.gen+'.0 ×'+g.lanes],['Версия VBIOS',g.bios]])}
+    ${title('Видеокарта NVIDIA')+details([['Модель',g.name],['Драйвер',g.driver],['PCI Bus ID',g.bus],['NVML',d.module],['P-State',g.state],['Zink',d.zink?'Mesa · OpenGL → Vulkan':'—'],['Выделенная видеопамять',g.total&&g.total+' МБ'],['Ядра CUDA',d.cores],['Вычислительная возможность CUDA',g.cuda],['Макс. частота ГП',g.maxClock&&g.maxClock+' МГц'],['Шина',g.gen&&'PCIe '+g.gen+'.0 ×'+g.lanes],['Версия VBIOS',g.bios]])}
     </div><div>${title('Компьютер')+details([['Модель',d.device],['ОС',d.os],['Графическая сессия',d.session],['Ядро',d.kernel],['Процессор',d.cpu],['Оперативная память',d.ram+' ГиБ'],...d.video.map((v,i)=>['Адаптер '+(i+1),v])])}</div></div>`
 }
 const glOptions={GLSyncToVblank:'Вертикальная синхронизация',GLLogMaxAniso:'Анизотропная фильтрация',GLThreadedOptimizations:'Потоковая оптимизация',GLShaderDiskCache:'Кэш шейдеров на диске',GLSharpenEnable:'Повышение резкости',GLShowGraphicsOSD:'Индикатор графики NVIDIA'}
@@ -247,9 +252,9 @@ function graphics(){
    ${title('Профиль запуска',btn('resetGame','По умолчанию','link'))}
    <div class="panel">
    ${row('Видеокарта',select('prime',{'auto':'Выбор системы','on':d.gpu.name||'NVIDIA PRIME'},opts.prime||opts.physx?'on':'auto',opts.physx?'disabled':''),'PRIME Render Offload')}
-   ${scaling(opts)+gameResolution(opts)}
+   ${scaling(opts)+gameResolution(opts)+gaming(opts,g)}
    ${row('Аппаратное ускорение PhysX',toggle('physx',opts.physx),'Для совместимых игр через Proton-CachyOS. Включает PRIME.')}
-   ${row('Максимальная частота кадров',select('fps',Object.fromEntries([0,30,40,45,50,60,75,90,120,144,165,240].map(n=>[n,n?n+' кадр/с':'Без ограничения'])),opts.fps||0),'Для игр с DXVK')}
+   ${row('Максимальная частота кадров',select('fps',Object.fromEntries([0,30,40,45,50,60,75,90,120,144,165,240].map(n=>[n,n?n+' кадр/с':'Без ограничения'])),opts.fps||0),'DXVK · VKD3D-Proton')}
    ${row('Вертикальная синхронизация',select('vsync',{auto:'Настройки приложения',0:'Выкл.',1:'Вкл.'},opts.vsync??'auto'),'Для OpenGL на NVIDIA')}
    ${row('Оверлей MangoHud',toggle('hud',opts.hud,!d.tools.mangohud),d.tools.mangohud?'Статистика в играх Vulkan':'MangoHud не установлен')}
    </div>
@@ -257,7 +262,7 @@ function graphics(){
    ${g.source==="steam"?`<div class="panel command"><h3>Подключение профиля к Steam</h3>
    <p>В Steam откройте «Свойства → Общие → Параметры запуска» игры и один раз вставьте строку целиком. В терминале %command% не работает.</p>
    <div class="cmd"><code>${esc(g.command)}</code>${tool('copyGame','copy','Скопировать команду')}</div></div>`:info('Профиль применяется при запуске игры из приложения.')}
-   </div></div>`
+   ${engineBox(g)}</div></div>`
 }
 function physx(){
   return `<div class="pad">
@@ -277,12 +282,13 @@ function physx(){
 }
 function settings(){
   return `<div class="pad">${title('Настройки приложения')}<div class="panel">
+   ${quickPrefs()}
    ${row('Язык интерфейса',select('language',languages,pref('lang')||'ru'))}
    ${row('Обновление показаний',select('interval',{0:'Вручную',1:'Каждую секунду',2:'Каждые 2 секунды',5:'Каждые 5 секунд',10:'Каждые 10 секунд'},pref('interval')??2),'При сворачивании окна опрос приостанавливается.')}
    ${row('Открывать при запуске',select('startPage',names,pref('startPage')||'home'))}
    ${row('Панель управления драйвером',btn('nvsettings','NVIDIA Settings '+icon('launch',16),'secondary',d.tools['nvidia-settings']?'':'disabled'))}
    ${row('Настройки дисплея KDE',btn('kde','Открыть '+icon('launch',16),'secondary',d.tools.kcmshell6?'':'disabled'))}
-   </div>${title('О приложении')}<div class="panel prose"><h3>NVIDIA App Linux &nbsp; 1.4</h3>
+   </div>${title('О приложении')}<div class="panel prose"><h3>NVIDIA App Linux &nbsp; 1.5</h3>
    <p>Неофициальное приложение для Linux и KDE Plasma. Интерфейс создан по образцу NVIDIA App. NVIDIA и GeForce — товарные знаки NVIDIA Corporation.</p>
    ${btn('readme','Руководство '+icon('launch',14),'link')}</div></div>`
 }
@@ -322,7 +328,9 @@ async function runAction(action){
     case 'addMode':case 'removeMode':return customAction(op,+v)
     case 'resetDisplay':return render()
     case 'applyDisplay':return applyDisplay()
-    case 'power':case 'systemPower':
+    case 'engineInstall':case 'engineApply':case 'engineRemove':return changeEngine(op)
+    case 'boost':case 'stock':case 'fan':case 'power':return adjustHardware(op)
+    case 'systemPower':
       d[op]=await invoke(op,$('#'+op).value)
       render();return say('Режим питания применён')
     case 'saveGL':
@@ -331,11 +339,12 @@ async function runAction(action){
       for(const k in glOptions)$('#'+k).value='default'
       $('#GLSharpenValue').value=50;$('#GLSharpenValue + output').textContent='50%';sharpen();return
     case 'resetGame':
+      for(const field of ['api','queue','cache','profileVRR'])$('#'+field).selectedIndex=0
       $('#filter').value='off';$('#ratio').value=77;$('#sharp').value=60;$('#sharp').dispatchEvent(new Event('input',{bubbles:true}));updateScaling($('#filter'));
       $('#nativeModes').checked=false;$('#gameCustom').checked=false;$('#gameSizing').hidden=true
       $('#physx').checked=false;$('#hud').checked=false;$('#fps').value='0';$('#vsync').value='auto';$('#prime').disabled=false;$('#prime').value='auto';$('#saveNote').textContent='Изменения не сохранены';return
     case 'saveGame':
-      d.profiles=await invoke('profile',{id:gameID,values:{...scalingValue(),nativeModes:$('#nativeModes').checked,...($('#gameCustom').checked?{resolution:getPixels('game')}:{}),prime:$('#prime').value==='on',physx:$('#physx').checked,hud:$('#hud').checked,fps:+$('#fps').value,vsync:$('#vsync').value}})
+      d.profiles=await invoke('profile',{id:gameID,values:{...scalingValue(),advanced:gamingValue(),nativeModes:$('#nativeModes').checked,...($('#gameCustom').checked?{resolution:getPixels('game')}:{}),prime:$('#prime').value==='on',physx:$('#physx').checked,hud:$('#hud').checked,fps:+$('#fps').value,vsync:$('#vsync').value}})
       render();$('.command')?.scrollIntoView({block:'nearest'});return say(selectedGame().source==='steam'?'Профиль сохранён. Проверьте параметры запуска Steam.':'Профиль сохранён')
     case 'copyGame':
       await invoke('copy',d.games.find(g=>g.id===gameID).command);return say('Вставьте в Steam → Свойства игры → Параметры запуска')
@@ -391,5 +400,7 @@ document.addEventListener('visibilitychange',()=>{if(d)schedule()})
 window.addEventListener('resize',()=>{if(d)draw()})
 page=Object.hasOwn(names,pref('startPage'))?pref('startPage'):'home'
 tab=page==='system'?'display':page==='graphics'?'programs':''
+configurePanel().catch(failure)
+if(pref('keysOn')==='1')invoke('shortcuts',true).then(value=>{keysOn=value}).catch(failure)
 refresh().catch(failure)
 

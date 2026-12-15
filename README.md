@@ -1,4 +1,4 @@
-# NVIDIA App Linux 1.4
+# NVIDIA App Linux 1.5
 
 **English** · [Русский](README.ru.md)
 
@@ -65,6 +65,42 @@ For a new driver installation, the installer checks for the DKMS module, utiliti
 Review the package list and dependencies before confirming. Polkit or terminal `sudo` handles authentication. The installer skips the package transaction if required packages are missing or an installed package would need an upgrade. It can still install the app and shortcut. It never starts a full system upgrade.
 
 If the module fails to build, check `dkms status` before rebooting. After a successful module installation, restart the computer to load the driver.
+
+## Using version 1.5
+
+### Quick panel and background mode
+
+Open **Settings → Quick panel** or press **Ctrl + Shift + Tab**. The panel is a separate window. It does not inject a recording overlay into a game. On Wayland, the compositor controls placement and may require approval for global shortcuts. If a shortcut conflicts with another app, open the panel from the tray or **Record**.
+
+- Enable **Run in background** to keep recording when the main window closes. Use **Quit** in the tray or Settings to stop the app.
+- Enter an HTTPS address to open one browser tab. The browser starts on demand in an isolated session. Downloads, pop-ups, and permission requests are blocked. The back arrow closes the web view and releases its renderer. Page memory use varies by site.
+- **Record** accepts a resolution limit up to 7680 × 4320, 1–1000 FPS, VFR or CFR, and 500–500,000 kbps for CBR. Enter 0 for automatic quality. These are requested limits. A low-resolution source cannot supply native 8K detail. GPU Screen Recorder, the display, and the encoder can impose lower limits. Use HEVC or AV1 for 8K and H.264 for CPU encoding. Try 30 or 60 FPS first.
+
+### Game profiles
+
+Open **Graphics → Program settings**. Save the profile and restart the game. Steam games need the launch command described below.
+
+- The frame queue controls DXVK and NVIDIA OpenGL settings. A shorter queue may reduce input lag at the cost of throughput. The FPS cap applies to DXVK and VKD3D-Proton. Shader cache options request NVIDIA OpenGL and Mesa disk cache limits. They leave existing files intact.
+- [Zink](https://docs.mesa3d.org/drivers/zink.html) runs OpenGL over Vulkan on compatible Mesa installations. The Proton option selects DXVK for D3D9–11 and VKD3D-Proton for D3D12 when the runner provides them. WineD3D is an OpenGL alternative for older Direct3D games. Choose the system default to undo the overrides.
+- **System → Displays → Adaptive Sync** is available only when KScreen reports VRR. Per-game G-SYNC settings request VRR for NVIDIA OpenGL. The monitor, connection, and compositor determine whether it works. There is no software switch between G-SYNC hardware generations.
+
+### Optional Windows game components
+
+**Settings → OptiScaler** downloads a fixed [OptiScaler 0.9.5 release](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5) and libraries from [Intel](https://github.com/intel/xess) and [NVIDIA](https://github.com/NVIDIA/DLSS). The downloader requires 7zip and verifies SHA-256 hashes in `engines.json`. Allow about 567 MiB in `$XDG_DATA_HOME/nv-linux/engines` plus temporary download space. This step leaves games untouched.
+
+1. Close the game. Only use this with offline single-player Windows x64 games that already integrate DLSS 2+, FSR 2+, or XeSS. Keep it out of anti-cheat games. Native Linux games can use the separate FSR 1 Vulkan option.
+2. Disable FSR 1 in the profile and save it. Under **OptiScaler**, select FSR 2.1, 2.2, 3.1, XeSS SDK 1.3.1, 2.1.1, or 3.0.2. RTX users can select DLSS 3.7.20 or 310.9.16. [The DLSS 5 fork](https://github.com/Skynizz/optiscaler-dlss5) requires RTX and a separate model. It is not included.
+3. Start with frame generation off. DX12 options include experimental FSR frame generation and Intel XeFG 2×, 3×, or 4×. The latter two request Intel multi-frame generation. NVIDIA DLSS MFG is separate. XeSS-SR requires DP4a. Intel SDKs 2.1.1 and 3.0.2 share the same SR binary. XeFG 2× uses the older FG libraries with SDK 2.1.1. Other XeFG modes use the 3.0.2 libraries. Support varies by GPU and game. OptiScaler frame generation requires its own menu component.
+4. Click **Connect game EXE**, select the game's actual executable for Steam, and confirm the path. The app adds `version.dll`, `OptiScaler.ini`, and `NVLinux-Opti/` next to it. Conflicting files stop installation. Start the game using its linked profile, then enable a compatible in-game upscaler.
+5. Close the game and use **Disable and remove** before changing versions, moving the game, or uninstalling this app. Changed DLLs block automatic removal. Edited INI files are backed up. Managed game paths are saved in `nv-linux/engines.json` in your configuration directory.
+
+### GPU controls and monitoring
+
+**System → Performance** offers PowerMizer, a +15 or +30 MHz core offset with a 0 MHz reset, and a 100% fan boost with a return to automatic control. The fan control requires a single controllable NVIDIA fan. These controls use NV-CONTROL and check the value after applying it. Polkit can request administrator authorization for the selected change. An unsupported driver or laptop controller can still reject the request. Overclocking can cause crashes or overheating. Restore defaults before exiting.
+
+A C++ helper polls NVML while monitoring is active. The app stops polling when hidden and falls back to `nvidia-smi` if needed. The UI still uses Electron and the configuration backend still uses Python. To rebuild the helper, run `g++ -std=c++17 -O2 runtime/monitor.cpp -ldl -o runtime/monitor`.
+
+The default driver selection remains conservative. For a fresh install on an eligible GPU, preview `sh ./install.sh --check --driver open` or `sh ./install.sh --check --driver 610`. The latter requires a matching 610 release in the configured repositories. Generic packages such as `nvidia` must match the installed kernel. These options leave existing drivers in place. The update tool refuses branch changes.
 
 ## Language
 
@@ -181,11 +217,11 @@ Recording requires GPU Screen Recorder with IPC support. Testing used version 6.
 
 1. Open **Record**. Choose the frame rate, quality, and encoder. **GPU → CPU** allows software encoding if the hardware encoder is unavailable. System audio and microphone capture have separate switches.
 2. Click **Start recording**. On Wayland, select a window or screen in the KDE dialog. On X11, the recorder captures the screen.
-3. Pause or stop the recording as needed. You can minimize the app while recording. Closing it stops capture.
+3. Pause or stop the recording as needed. You can minimize the app while recording. Quitting the app stops capture.
 
-Recordings are H.264 video in MP4 files under **NVIDIA App Linux** in your system's Videos directory. The gallery shows the 40 most recent files.
+Recordings use H.264, HEVC, or AV1 in MP4 files under **NVIDIA App Linux** in your system's Videos directory. The gallery shows the 40 most recent files.
 
-For instant replay, select 15, 30, 60, or 120 seconds and click **Enable replay**. The buffer stays in memory. **Save replay** writes the available portion to disk. Stopping replay clears unsaved footage.
+For instant replay, select 15, 30, 60, or 120 seconds and click **Enable replay**. The app uses disk storage for large replay settings and RAM for smaller buffers. **Save replay** writes the available portion to disk. Stopping replay clears unsaved footage.
 
 Enable **Keyboard shortcuts** to use **Alt + F9** to start or stop the selected mode and **Alt + F10** to save a replay. Shortcuts remain active until you close the app. Registration depends on KDE support and whether another application already uses the shortcut.
 
@@ -194,7 +230,8 @@ Enable **Keyboard shortcuts** to use **Alt + F9** to start or stop the selected 
 From the application folder, run the automated tests with Python.
 
 ```sh
-python3 -B -m unittest tests installer_tests
+python3 -B -m unittest tests installer_tests extras_tests
+node capture_tests.js
 ```
 
 The tests cover driver selection and update filtering, shortcut creation, local games, scaling, profiles, input validation, PowerMizer, and display rollback. They use simulated package transactions and temporary installation directories.

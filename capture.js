@@ -2,14 +2,22 @@ const {spawn}=require('node:child_process')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {randomUUID}=require('node:crypto')
 function argsFor(cfg,wayland,folder,file,socket){
-  if(![30,60,90,120].includes(cfg.fps)||!['medium','high','very_high','ultra'].includes(cfg.quality)||
+  const {width=0,height=0,codec='h264',kbps=0,timing='vfr'}=cfg
+  if(![cfg.fps,width,height,kbps].every(Number.isInteger)||cfg.fps<1||cfg.fps>1000||
+     !(width===0&&height===0||width>=320&&height>=180&&width<=7680&&height<=4320&&!(width%2||height%2))||
+     !['h264','hevc','av1'].includes(codec)||!['cfr','vfr'].includes(timing)||
+     !(kbps===0||kbps>=500&&kbps<=500000)||!['medium','high','very_high','ultra'].includes(cfg.quality)||
      !['gpu','cpu'].includes(cfg.encoder)||![0,15,30,60,120].includes(cfg.replay)||
      typeof cfg.sound!=='boolean'||typeof cfg.mic!=='boolean')throw Error('Invalid capture settings')
-  const args=['-w',wayland?'portal':'screen','-f',String(cfg.fps),'-c','mp4','-k','h264',
-    '-q',cfg.quality,'-encoder',cfg.encoder,'-fallback-cpu-encoding','yes','-ipc',socket]
+  if((width>4096||height>4096)&&codec==='h264')throw Error('8K · HEVC / AV1')
+  if(cfg.encoder==='cpu'&&codec!=='h264')throw Error('CPU · H.264')
+  const args=['-w',wayland?'portal':'screen','-f',String(cfg.fps),'-c','mp4','-k',codec,'-fm',timing,
+    '-q',kbps?String(kbps):cfg.quality,'-encoder',cfg.encoder,'-fallback-cpu-encoding',codec==='h264'?'yes':'no','-ipc',socket]
+  if(width)args.push('-s',width+'x'+height)
+  if(kbps)args.push('-bm','cbr')
   const audio=[cfg.sound?'default_output':'',cfg.mic?'default_input':''].filter(Boolean)
   if(audio.length)args.push('-a',audio.join('|'))
-  if(cfg.replay)args.push('-r',String(cfg.replay),'-replay-storage','ram')
+  if(cfg.replay)args.push('-r',String(cfg.replay),'-replay-storage',kbps*cfg.replay>4000000||width>3840||cfg.fps>120?'disk':'ram')
   return [...args,'-o',cfg.replay?folder:file]
 }
 class Capture{

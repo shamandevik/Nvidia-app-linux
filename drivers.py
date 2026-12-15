@@ -23,6 +23,10 @@ def candidates(rows,text):
         fields=line.split()
         if len(fields)!=4 or fields[2]!='->':continue
         name,old,_,new=fields
+        # Generic pacman names can switch branches despite keeping the same package name.
+        branch=lambda version:re.match(r'(?:[0-9]+:)?([0-9]{3})[.]',version)
+        if branch(old) and branch(new) and branch(old)[1]!=branch(new)[1] and DRIVER.fullmatch(name):
+            raise ValueError('Обнаружена смена ветки драйвера. Автообновление остановлено.')
         if DRIVER.fullmatch(name) and current.get(name)==old and old!=new:
             result.append([name,old,new])
     return sorted(result)

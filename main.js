@@ -4,6 +4,22 @@ const path=require('node:path')
 const {createInterface}=require('node:readline')
 const {pathToFileURL}=require('node:url')
 const {Capture}=require('./capture')
+const monitor=require('./monitor')
+let side,quitting=false,changing=false
+function quit(){quitting=true;win.close()}
+async function exclusive(fn){
+  if(changing)throw Error('Дождитесь завершения операции')
+  changing=true
+  try{return await fn()}finally{changing=false}
+}
+async function confirmAction(message,detail){
+  const answer=await dialog.showMessageBox(win,{type:'warning',message,detail,buttons:['Cancel / Отмена','OK'],defaultId:0,cancelId:0,noLink:true})
+  return answer.response===1
+}
+function clearRecordingKeys(){
+  for(const key of ['Alt+F9','Alt+F10'])if(globalShortcut.isRegistered(key))globalShortcut.unregister(key)
+}
+
 const fs=require('node:fs')
 let capture,closing=false,updating=false,plan=null,hotkeys=false
 const picked=new Set(),games=new Map()
@@ -49,14 +65,14 @@ function launchGame(id,installer=false){
   child.unref()
 }
 function shortcuts(on){
-  globalShortcut.unregisterAll()
+  clearRecordingKeys()
   hotkeys=false
   if(on){
     try{
       hotkeys=globalShortcut.register('Alt+F9',()=>send('shortcut','record')) &&
         globalShortcut.register('Alt+F10',()=>send('shortcut','clip'))
     }catch{}
-    if(!hotkeys)globalShortcut.unregisterAll()
+    if(!hotkeys)clearRecordingKeys()
   }
   return hotkeys
 }
@@ -65,7 +81,7 @@ const page=pathToFileURL(path.join(__dirname,'index.html')).href
 let win,guard
 function call(op,data){
   return new Promise((resolve,reject)=>{
-    execFile('python3',[backend,op,JSON.stringify(data??null)],{timeout:op==="updates"?160000:22000,maxBuffer:4*1024*1024},(err,out)=>{
+    execFile('python3',[backend,op,JSON.stringify(data??null)],{timeout:({updates:160000,adjust:130000,engineInstall:1500000,engineApply:240000,engineRemove:240000,snapshot:45000})[op]||22000,maxBuffer:4*1024*1024},(err,out)=>{
       try{
         if(err)throw err
         const msg=JSON.parse(out)
@@ -129,7 +145,35 @@ ipcMain.handle('control',async(e,op,data)=>{
       }
       return info
     }
-    case 'metrics':case 'screens':case 'prime':return call(op)
+    case 'stopMonitor':return monitor.stopMonitor()
+    case 'metrics':return monitor.readMetrics().catch(()=>call('metrics'))
+    case 'sidePanel':return side.toggle()
+    case 'preferences':return side.configure(data)
+    case 'exit':return quit()
+    case 'adjust':return exclusive(async()=>{
+      if(data.key==='clock'&&Number(data.value)>0&&!await confirmAction('GPU +'+Number(data.value)+' MHz',
+         'Разгон может вызвать перегрев или сбой. Сохраните работу. Для сброса выберите 0 MHz.\nOverclocking can cause overheating or crashes. Save your work. Select 0 MHz to reset.'))return null
+      return call(op,data)
+    })
+    case 'engineInstall':return exclusive(async()=>{
+      if(!await confirmAction('OptiScaler 0.9.5 · Intel XeSS · NVIDIA DLSS',
+        'GitHub · ~360 MB / 567 MiB · 7zip\nУстановить в каталог пользователя? Игры не изменятся.\nInstall locally? Game files will stay unchanged.'))return false
+      return call(op)
+    })
+    case 'engineApply':return exclusive(async()=>{
+      const g=games.get(data.id)
+      if(!g||g.id==='730'||g.source==='epic'||g.kind==='native')throw Error('Windows x64 only')
+      let exe=g.path
+      if(g.source==='steam'){
+        const pick=await dialog.showOpenDialog(win,{title:'Windows x64 · EXE',defaultPath:g.folder,properties:['openFile'],filters:[{name:'Windows',extensions:['exe']}]})
+        if(pick.canceled)return null
+        exe=pick.filePaths[0]
+      }
+      if(!await confirmAction('OptiScaler · '+g.name,'Закройте игру. Только для одиночных игр без античита. Добавить файлы рядом с EXE?\nClose the game. Offline single-player only, no anti-cheat. Add files next to this EXE?\n'+exe))return null
+      return call(op,{id:g.id,exe,mode:data.mode,fg:data.fg})
+    })
+    case 'engineRemove':return exclusive(async()=>await confirmAction('OptiScaler','Закройте игру. Убрать добавленные файлы?\nClose the game. Remove managed files?')?call(op,data):null)
+    case 'screens':case 'prime':return call(op)
     case 'updates':{
       plan=null
       const result=await call('updates')
@@ -151,7 +195,7 @@ ipcMain.handle('control',async(e,op,data)=>{
     case 'capture':return capture.status()
     case 'record':return capture.start(data)
     case 'stop':case 'pause':case 'clip':return capture.control(op)
-    case 'shortcuts':return shortcuts(data===true)
+    case 'shortcuts':{const ok=shortcuts(data===true);side.state();return ok}
     case 'videos':fs.mkdirSync(capture.folder,{recursive:true});return shell.openPath(capture.folder)
     case 'video':if(capture.clips().some(f=>f.name===data))return shell.openPath(path.join(capture.folder,data));break
     case 'play':return launchGame(data)
@@ -183,9 +227,14 @@ else{
       title:'NVIDIA App Linux',icon:path.join(__dirname,'assets/icon.png'),backgroundColor:'#191919',
       webPreferences:{preload:path.join(__dirname,'preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
     capture=new Capture(path.join(app.getPath('videos'),'NVIDIA App Linux'),state=>{
-      send('capture',state)
+      send('capture',state);side?.state(state.error)
       if(closing&&state.phase==='idle')win.close()
     })
+    side=require('./sidebar')(win,capture,send,quit)
+    win.on('hide',monitor.stopMonitor)
+    win.on('minimize',monitor.stopMonitor)
+    app.on('before-quit',()=>{quitting=true})
+    win.on('closed',()=>{monitor.stopMonitor();side.dispose()})
     fit()
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
     win.webContents.on('will-navigate',e=>e.preventDefault())
@@ -193,7 +242,8 @@ else{
     win.webContents.on('render-process-gone',()=>{guard?.stdin.end('undo\n');app.quit()})
     win.on('close',e=>{
       guard?.stdin.end('undo\n')
-      if(updating){e.preventDefault();send('notice','Дождитесь окончания установки');return}
+      if(side.background()&&!quitting){e.preventDefault();win.hide();return}
+      if(updating||changing){e.preventDefault();send('notice','Дождитесь окончания установки');return}
       if(capture.child){
         e.preventDefault()
         if(!closing){closing=true;capture.control('stop')}

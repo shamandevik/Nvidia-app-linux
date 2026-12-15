@@ -1,0 +1,150 @@
+{
+  "downloads": {
+    "opti.7z": [
+      "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z",
+      "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662",
+      70418897
+    ],
+    "v1.3.1-libxess.dll": [
+      "https://raw.githubusercontent.com/intel/xess/v1.3.1/bin/libxess.dll",
+      "703ab8debc05ae209f6e4622cc06edf9f95a241f7ce68ee75c8955564d36ad70",
+      67095056
+    ],
+    "v3.7.20-nvngx_dlss.dll": [
+      "https://raw.githubusercontent.com/NVIDIA/DLSS/v3.7.20/lib/Windows_x86_64/rel/nvngx_dlss.dll",
+      "0d5560f8c09e23bca5ff6922e41fe70fefbee2ed9d0d613ea3f12ef971d2d81b",
+      51281960
+    ],
+    "v310.9.16-nvngx_dlss.dll": [
+      "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlss.dll",
+      "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
+      58956912
+    ],
+    "v2.1.1-libxell.dll": [
+      "https://raw.githubusercontent.com/intel/xess/v2.1.1/bin/libxell.dll",
+      "7d1133af79d1ef02e214a91680d6622037583eee09b0667544bb92e3553118a9",
+      360312
+    ],
+    "v2.1.1-libxess.dll": [
+      "https://raw.githubusercontent.com/intel/xess/v2.1.1/bin/libxess.dll",
+      "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7",
+      77795704
+    ],
+    "v2.1.1-libxess_dx11.dll": [
+      "https://raw.githubusercontent.com/intel/xess/v2.1.1/bin/libxess_dx11.dll",
+      "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e",
+      156016
+    ],
+    "v2.1.1-libxess_fg.dll": [
+      "https://raw.githubusercontent.com/intel/xess/v2.1.1/bin/libxess_fg.dll",
+      "e042a111df5e4d3e5fe9d1779b54890f42a54d3ea47487673b07003b931f2568",
+      47119216
+    ]
+  },
+  "files": {
+    "opti/fakenvapi.ini": [
+      "a4bfa3ec7b4badd93ae5e1ad74a582238082d871f54f38f68e7d9fb6384ce772",
+      466
+    ],
+    "opti/fakenvapi.dll": [
+      "373e73dc06e2d66e90083fde3bc99ef5c1ed0bef98d1f7eda56c8b073269c3f1",
+      415232
+    ],
+    "opti/libxess_fg.dll": [
+      "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27",
+      22957432
+    ],
+    "opti/amd_fidelityfx_framegeneration_dx12.dll": [
+      "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
+      29679376
+    ],
+    "opti/amd_fidelityfx_framegeneration_vk.dll": [
+      "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4",
+      36806928
+    ],
+    "opti/dlssg_to_fsr3_amd_is_better.dll": [
+      "806020c0444f7841a3a9f661295c16fc482e981e0666d0b9624bf6ccd19c4b5e",
+      3038208
+    ],
+    "opti/libxell.dll": [
+      "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7",
+      415368
+    ],
+    "opti/libxess.dll": [
+      "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7",
+      77795704
+    ],
+    "opti/OptiScaler.ini": [
+      "4f3314dc1fc4ecad800b2ce99c2adf972eda3954504dc3a273487ddaab75924d",
+      47713
+    ],
+    "opti/amd_fidelityfx_upscaler_vk.dll": [
+      "4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7",
+      36135696
+    ],
+    "opti/amd_fidelityfx_vk.dll": [
+      "38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9",
+      39184
+    ],
+    "opti/amd_fidelityfx_dx12.dll": [
+      "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
+      39184
+    ],
+    "opti/amd_fidelityfx_upscaler_dx12.dll": [
+      "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
+      57664272
+    ],
+    "opti/OptiScaler.dll": [
+      "e2300905b2b7e6e14c8c4b02c0c555c4582fafc92a2e36e117ce027b7e259d59",
+      26052912
+    ],
+    "opti/libxess_dx11.dll": [
+      "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e",
+      156016
+    ],
+    "opti/Licenses/FidelityFX_v2_LICENSE.md": [
+      "f0da09d71ad5c82759a179e774535d4a829e5c96c49294167c1152402b2cb400",
+      61784
+    ],
+    "opti/Licenses/XeSS_LICENSE.txt": [
+      "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df",
+      4194
+    ],
+    "opti/Licenses/DirectX_LICENSE.txt": [
+      "5239850894610071566f7ecee0b751fde43c862032d92b99d7d0f596b3433ebd",
+      13147
+    ],
+    "opti/Licenses/FidelityFX_v1_LICENSE.md": [
+      "a335c2bb2bd28184b9a30b6e35b0c7e4aa7826abd1c388fc2aa02405e9d04f03",
+      1142
+    ],
+    "v1.3.1-libxess.dll": [
+      "703ab8debc05ae209f6e4622cc06edf9f95a241f7ce68ee75c8955564d36ad70",
+      67095056
+    ],
+    "v3.7.20-nvngx_dlss.dll": [
+      "0d5560f8c09e23bca5ff6922e41fe70fefbee2ed9d0d613ea3f12ef971d2d81b",
+      51281960
+    ],
+    "v310.9.16-nvngx_dlss.dll": [
+      "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
+      58956912
+    ],
+    "v2.1.1-libxell.dll": [
+      "7d1133af79d1ef02e214a91680d6622037583eee09b0667544bb92e3553118a9",
+      360312
+    ],
+    "v2.1.1-libxess.dll": [
+      "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7",
+      77795704
+    ],
+    "v2.1.1-libxess_dx11.dll": [
+      "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e",
+      156016
+    ],
+    "v2.1.1-libxess_fg.dll": [
+      "e042a111df5e4d3e5fe9d1779b54890f42a54d3ea47487673b07003b931f2568",
+      47119216
+    ]
+  }
+}

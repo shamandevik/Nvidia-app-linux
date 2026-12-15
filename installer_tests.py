@@ -88,7 +88,7 @@ class InstallerTests(unittest.TestCase):
         setup.install_app(setup.ROOT,self.app,self.link)
         self.assertIn(f'Exec="{self.app}/start"',self.link.read_text())
         self.assertIn(f'Icon={self.app}/assets/icon.png',self.link.read_text())
-        for guide in ('README.md','README.ru.md'):
+        for guide in ('README.md','README.ru.md','engines.json','panel.html','panel.js','runtime/monitor'):
             self.assertEqual((self.app/guide).read_bytes(),(setup.ROOT/guide).read_bytes())
         (self.app/'notes.txt').write_text('keep')
         setup.install_app(setup.ROOT,self.app,self.link)

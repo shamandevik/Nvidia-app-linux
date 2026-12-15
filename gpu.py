@@ -4,7 +4,7 @@ from pathlib import Path
 import json, os, platform, re, select, shutil, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode=True
-import library as catalog, drivers
+import library as catalog, drivers, engines, tuning
 HOME = Path.home()
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or HOME/'.config')/'nv-linux'
 GLFILE = HOME/'.nv/nvidia-application-profiles-rc.d/nv-linux' 
@@ -38,9 +38,14 @@ def require(cond,msg='Недопустимое значение параметр
 
 def metrics():
     fields='index,name,driver_version,pci.bus_id,temperature.gpu,utilization.gpu,utilization.memory,memory.used,memory.total,clocks.gr,clocks.mem,clocks.max.gr,clocks.max.mem,pstate,power.draw,fan.speed,compute_cap,vbios_version,pcie.link.gen.max,pcie.link.width.max'
-    line=run('nvidia-smi','--query-gpu='+fields,'--format=csv,noheader,nounits').splitlines()[0]
+    names='index name driver bus temp load bandwidth used total clock memClock maxClock maxMem state watts fan cuda bios gen lanes'.split()
+    try:line=run('nvidia-smi','--query-gpu='+fields,'--format=csv,noheader,nounits').splitlines()[0]
+    except (RuntimeError,IndexError):
+        # Older drivers reject the entire query for one unsupported field (e.g. compute_cap).
+        fields=','.join(fields.split(',')[:14])
+        line=run('nvidia-smi','--query-gpu='+fields,'--format=csv,noheader,nounits').splitlines()[0]
     values=[v.strip() if 'N/A' not in v and 'Not Supported' not in v else None for v in line.split(',')]
-    return dict(zip('index name driver bus temp load bandwidth used total clock memClock maxClock maxMem state watts fan cuda bios gen lanes'.split(),values))
+    return dict(zip(names,values))
 
 def nv(attr):return run('nvidia-settings','-t','-q','[gpu:0]/'+attr,optional=True)
 
@@ -83,12 +88,18 @@ def custom_lists(text):
 
 def screens():
     devices=[]
-    custom=custom_lists(run('kscreen-doctor','-o',optional=True))
+    report=run('kscreen-doctor','-o',optional=True)
+    custom=custom_lists(report)
+    vrr={}
+    for block in re.split(r'Output:\s+\d+\s+',re.sub(r'\x1b\[[0-9;]*m','',report))[1:]:
+        found=re.search(r'Vrr:\s+(automatic|always|never)\b',block,re.I)
+        if found:vrr[block.split()[0]]=found.group(1).lower()
     for o in json.loads(run('kscreen-doctor','-j'))['outputs']:
         if not (o['connected'] and o['enabled']):continue
         name=o['name']
         if not re.fullmatch(r'[A-Za-z0-9_-]+',name):continue
         o['custom']=custom.get(name)
+        o['vrrpolicy']=vrr.get(name)
         o['vendor']=''
         for conn in Path('/sys/class/drm').glob('card*-'+name):
             o['vendor']={'0x8086':'Intel','0x10de':'NVIDIA','0x1002':'AMD'}.get(read(conn/'device/vendor'),'')
@@ -163,6 +174,9 @@ def display_args(o,change):
     if 'brightness' in o:fields['brightness']=round(o['brightness']*100)
     allowed={'mode':[str(m['id']) for m in o['modes']], 'scale':[i/100 for i in range(75,201,5)],
              'rotation':list(ROT.values())[:4], 'brightness':range(10,101)}
+    if o.get('vrrpolicy'):
+        fields['vrrpolicy']=o['vrrpolicy']
+        allowed['vrrpolicy']=['automatic','always','never']
     apply,undo=[],[]
     for k,v in change.items():
         require(k in fields)
@@ -191,6 +205,7 @@ def display_guard(data):
         time.sleep(.45)
         o=current()
         actual={'mode':str(o['currentModeId']),'scale':o['scale'],'rotation':ROT[o['rotation']],'brightness':round(o.get('brightness',1)*100)}
+        actual['vrrpolicy']=o.get('vrrpolicy')
         for k,v in data['settings'].items():
             if k=='scale':require(abs(actual[k]-v)<.02,'KDE не применил масштаб')
             else:require(actual[k]==v,'KDE не применил параметр '+k)
@@ -217,7 +232,7 @@ def library():
                 folder=root/'appcache/librarycache'/appid
                 cover=next((str(p) for pat in ('library_header.jpg','header.jpg','*/header.jpg','library_hero.jpg','library_600x900.jpg')
                             for p in folder.glob(pat) if p.is_file()),'')
-                games[appid]={'id':appid,'name':name,'cover':cover,'time':int(vals.get('LastPlayed',0))}
+                games[appid]={'folder':str(lib/'steamapps/common'/vals.get('installdir','')),'id':appid,'name':name,'cover':cover,'time':int(vals.get('LastPlayed',0))}
         break
     for g in games.values():g['source']='steam'
     epic=Path(os.environ.get('XDG_DATA_HOME') or HOME/'.local/share')/'com.epicgames.eglv2/cache/prod'
@@ -250,7 +265,7 @@ def edit_modes(data):
 
 def game_env(values):
     env={}
-    require(set(values)<=set(['prime','hud','physx','fps','vsync','resolution','nativeModes','upscale']))
+    require(set(values)<=set(['prime','hud','physx','fps','vsync','resolution','nativeModes','upscale','advanced']))
     require(not (values.get('nativeModes') and 'resolution' in values),'Выберите один способ настройки разрешения.')
     if 'upscale' in values:
         require('resolution' not in values and not values.get('nativeModes'),'Выберите один способ настройки разрешения.')
@@ -259,13 +274,14 @@ def game_env(values):
     for k in ('prime','hud','physx','nativeModes'):require(type(values.get(k,False))==bool)
     fps=values.get('fps',0)
     require(fps in [0,30,40,45,50,60,75,90,120,144,165,240])
-    if fps:env['DXVK_FRAME_RATE']=str(fps)
+    if fps:env.update(DXVK_FRAME_RATE=str(fps),VKD3D_FRAME_RATE=str(fps))
     vs=values.get('vsync','auto')
     require(vs in ['auto','0','1'])
     if vs!='auto':env['__GL_SYNC_TO_VBLANK']=vs
     if values.get('prime') or values.get('physx'):
         env.update(__NV_PRIME_RENDER_OFFLOAD='1',__VK_LAYER_NV_optimus='NVIDIA_only',__GLX_VENDOR_LIBRARY_NAME='nvidia')
     if values.get('physx'):env['PROTON_NVIDIA_LIBS']='1'
+    tuning.game_options(values.get('advanced',{}),env)
     if values.get('hud'):env['MANGOHUD']='1'
     return env
 
@@ -321,6 +337,7 @@ def game_save(data):
     settings=data['values']
     env=game_env(settings)
     if 'upscale' in settings:
+        require(appid not in engines.database(CONFIG),'Сначала отключите OptiScaler')
         require(settings['upscale'].get('filter') in ('wine-fsr','vulkan-fsr'))
         if settings['upscale']['filter']=='vulkan-fsr':require(vulkan_fsr_available(),'FSR Vulkan недоступен')
     if env or 'upscale' in settings or 'resolution' in settings or settings.get('nativeModes'):games[appid]=settings
@@ -329,6 +346,7 @@ def game_save(data):
     return games
 
 def edit_game(data):
+    require(data.get('id') not in engines.database(CONFIG),'Сначала отключите OptiScaler в профиле')
     ident=catalog.edit(CONFIG,save,data)
     if ident is None:
         games=games_config()
@@ -342,10 +360,14 @@ def local_run(ident):
     if 'WINEPREFIX' in env:Path(env['WINEPREFIX']).mkdir(parents=True,exist_ok=True)
     os.chdir(Path(game['path']).parent)
     os.environ.update(env)
+    engine_env(ident)
     return execute(cmd,games_config().get(ident,{}))
 
 def snapshot():
-    info={'virtualModes':virtual_modes(),'vulkanFSR':vulkan_fsr_available(),'nativeAvailable':bool(os.environ.get('WAYLAND_DISPLAY') and
+    info={'engines':engines.database(CONFIG),'enginesReady':engines.ready(),
+        'tuning':tuning.status(run),'module':read('/proc/driver/nvidia/version').split('\n')[0],
+        'zink':Path('/usr/lib/dri/zink_dri.so').exists(),
+        'virtualModes':virtual_modes(),'vulkanFSR':vulkan_fsr_available(),'nativeAvailable':bool(os.environ.get('WAYLAND_DISPLAY') and
           all(shutil.which(x) for x in ('xwayland-satellite','xauth','xrandr')) and
           os.access(Path(__file__).resolve().parent/'runtime/Xwayland',os.X_OK)),
         'games':library(),'profiles':games_config(),'runners':catalog.runners(STEAM),'packages':drivers.installed(),'kernel':platform.release(),
@@ -381,11 +403,28 @@ def test_prime():
     out=run('prime-run','glxinfo','-B',timeout=12)
     return next(s.split(': ',1)[-1] for s in out.splitlines() if s.startswith('OpenGL renderer string'))
 
+def engine_apply(data):
+    ident=data['id']
+    game=next((x for x in library() if x['id']==ident),None)
+    require(game and game['source'] in ('local','steam'))
+    if game['source']=='local':
+        require(game['kind'] in ('wine','proton'))
+        game['folder']=str(Path(game['path']).parent)
+    require(game.get('folder') and not games_config().get(ident,{}).get('upscale'),'Сначала отключите FSR 1 и сохраните профиль')
+    return engines.deploy(game,data['exe'],data['mode'],data['fg'],CONFIG,save,metrics().get('name','') if data['mode'].startswith('dl') else '')
+
+def engine_env(ident):
+    record=engines.database(CONFIG).get(ident)
+    if record and (Path(record['exe']).parent/'version.dll').is_file():
+        old=os.environ.get('WINEDLLOVERRIDES','')
+        os.environ['WINEDLLOVERRIDES']=';'.join(filter(None,[old,'version=n,b']))
+
 def launch(args):
     require(args and args[0].isdigit(),'Нужен числовой идентификатор игры Steam.')
     appid=args[0]
     require(len(args)>1 and '%command%' not in args[1:],
             f'Строка с %command% предназначена для Steam. Вставьте её в «Свойства игры → Общие → Параметры запуска». Для запуска из терминала используйте steam -applaunch {appid}')
+    engine_env(appid)
     return execute(args[1:],games_config().get(appid,{}))
 
 def execute(command_args,values):
@@ -412,6 +451,8 @@ if __name__=='__main__':
         op=sys.argv[1]
         args=json.loads(sys.argv[2]) if len(sys.argv)>2 else None
         result={'snapshot':snapshot,'metrics':metrics,'screens':screens,'prime':test_prime,'updates':drivers.check,
+                'engineInstall':engines.install,'engineApply':lambda:engine_apply(args),
+                'engineRemove':lambda:engines.remove(args,CONFIG,save),'adjust':lambda:tuning.adjust(run,args),
                 'runners':lambda:catalog.runners(STEAM),'scan':lambda:catalog.scan(args),'editGame':lambda:edit_game(args),
                 'editModes':lambda:edit_modes(args),'addMode':lambda:change_custom(args),'removeMode':lambda:change_custom(args,True),
                 'display':lambda:display_guard(args),'gl':lambda:set_gl(args),'power':lambda:gpu_power(args),

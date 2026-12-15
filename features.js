@@ -176,7 +176,7 @@ async function driverAction(op){
     }else checked=reply
   }finally{installing=checking=false;if(page==='drivers')render()}
 }
-const recordDefaults={fps:60,quality:'high',encoder:'gpu',sound:true,mic:false,replay:0}
+const recordDefaults={width:0,height:0,codec:'h264',timing:'vfr',kbps:0,fps:60,quality:'high',encoder:'gpu',sound:true,mic:false,replay:0}
 function recSettings(){
   try{return {...recordDefaults,...JSON.parse(pref('capture')||'{}')}}catch{return recordDefaults}
 }
@@ -190,22 +190,22 @@ function recordPage(){
     btn('stop',cap.phase==='waiting'?'Отмена':'Остановить','secondary',cap.phase==='stopping'?'disabled':'')):
     btn('record',icon('record',18)+(cfg.replay?' Включить повтор':' Начать запись'),'primary',d.tools['gpu-screen-recorder']?'':'disabled')
   return `<div class="pad recorder">
-   ${title('Захват видео',btn('videos','Открыть папку '+icon('launch',15),'link'))}
-   <section class="recordHero ${started?'live':''}">${icon('record',44)}<div><h2>${status[cap.phase]}</h2><small>MP4 · H.264 &nbsp; / &nbsp; ${cfg.fps} FPS</small></div>
+   ${title('Захват видео',btn('sidePanel',tr('Быстрая панель','Quick panel','Panel rápido','Швидка панель')+' · Ctrl + Shift + Tab','secondary')+btn('videos','Открыть папку '+icon('launch',15),'link'))}
+   <section class="recordHero ${started?'live':''}">${icon('record',44)}<div><h2>${status[cap.phase]}</h2><small>MP4 · ${esc(cfg.codec.toUpperCase())} · ${cfg.width?esc(cfg.width)+' × '+esc(cfg.height)+' · ':''}${esc(cfg.fps)} FPS</small></div>
    <div class="grow"></div><strong id="elapsed">00:00:00</strong><div class="buttons">${actions}</div></section>
    ${!d.tools['gpu-screen-recorder']?info('Установите GPU Screen Recorder'):''}
    ${cap.error?info(esc(cap.error)):''}
    <div class="columns"><div>${title('Параметры записи')}<div class="panel">
     ${row('Мгновенный повтор',select('recReplay',{0:'Выкл.',15:'15 с',30:'30 с',60:'60 с',120:'120 с'},cfg.replay,disabled))}
-    ${row('Частота кадров',select('recFPS',{30:'30 FPS',60:'60 FPS',90:'90 FPS',120:'120 FPS'},cfg.fps,disabled))}
-    ${row('Качество',select('recQuality',{medium:'Среднее',high:'Высокое',very_high:'Очень высокое',ultra:'Ультра'},cfg.quality,disabled))}
+    ${recordAdvanced(cfg,disabled)}
+    ${row('Качество',select('recQuality',{medium:'Среднее',high:'Высокое',very_high:'Очень высокое',ultra:'Ультра'},cfg.quality,cfg.kbps?'disabled':disabled))}
     ${row('Кодировщик',select('recEncoder',{gpu:'GPU → CPU',cpu:'CPU'},cfg.encoder,disabled))}
     ${row('Системный звук',toggle('recSound',cfg.sound,active))+row('Микрофон',toggle('recMic',cfg.mic,active))}
     ${row('Горячие клавиши',toggle('shortcuts',keysOn),'Alt + F9 · Alt + F10')}
    </div></div>
    <div>${title('Галерея',tool('reloadClips','refresh','Обновить данные'))}
     <div class="panel clips">${cap.clips.length?cap.clips.map((f,i)=>row('<span translate="no">'+esc(f.name)+'</span>',tool('video:'+i,'play','Воспроизвести'),new Date(f.time).toLocaleString(document.documentElement.lang)+' · '+(f.size/1048576).toFixed(1)+' MB')).join(''):'<div class="emptyClips">'+icon('record',45)+'<p>Здесь появятся записи и повторы</p></div>'}</div>
-    ${info('В Wayland выберите окно или экран в системном диалоге. Alt + F9 запускает и останавливает запись, Alt + F10 сохраняет повтор. При закрытии приложения запись завершится.')}
+    ${info(tr('В Wayland выберите окно или экран в системном диалоге. Для записи с закрытым окном включите фоновый режим в настройках.','On Wayland, select a window or screen in the system dialog. To keep recording with the window closed, enable background mode in Settings.','En Wayland, selecciona una ventana o pantalla. Activa el modo en segundo plano para seguir grabando al cerrar la ventana.','У Wayland виберіть вікно чи екран. Щоб запис тривав після закриття вікна, увімкніть фоновий режим.'))}
     <small class="location" translate="no">${esc(cap.folder)}</small>
    </div></div></div>`
 }
@@ -214,7 +214,14 @@ function clockTick(){
   const sec=Math.max(0,Math.floor(((cap.pause||Date.now())-cap.start)/1000))
   $('#elapsed').textContent=[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':')
 }
-setInterval(clockTick,500)
+let clockTimer
+function updateClock(){
+  clearInterval(clockTimer)
+  if(page==='record'&&!document.hidden&&cap.phase==='active'){
+    clockTick();clockTimer=setInterval(clockTick,1000)
+  }
+}
+document.addEventListener('visibilitychange',updateClock)
 function displayCap(state){
   cap=state
   if(page==='record'&&d){render();clockTick()}
@@ -229,6 +236,7 @@ async function recAction(op){
   await invoke(op)
 }
 window.nv.events((type,value)=>{
+  if(type==='navigate'&&d)go(value)
   if(type==='notice')say(value,true)
   if(type==='capture')displayCap(value)
   if(type==='shortcut')recAction(value==='record'&&cap.phase!=='idle'?'stop':value).catch(failure)
@@ -250,7 +258,8 @@ document.addEventListener('change',async e=>{
     render()
   }
   if(t.id.startsWith('rec')){
-    const cfg={fps:+$('#recFPS').value,replay:+$('#recReplay').value,quality:$('#recQuality').value,
+    if(!readAdvancedRecording(t))return
+    const cfg={...advancedRecording(),fps:+$('#recFPS').value,replay:+$('#recReplay').value,quality:$('#recQuality').value,
       encoder:$('#recEncoder').value,sound:$('#recSound').checked,mic:$('#recMic').checked}
     localStorage.setItem('capture',JSON.stringify(cfg))
     render()
@@ -260,6 +269,6 @@ document.addEventListener('change',async e=>{
       keysOn=await invoke('shortcuts',t.checked)
       if(!keysOn&&t.checked)say('Не удалось зарегистрировать горячие клавиши',true)
     }catch(err){failure(err)}
-    t.checked=keysOn
+    t.checked=keysOn;localStorage.setItem('keysOn',keysOn?'1':'0')
   }
 })
